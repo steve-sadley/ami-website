@@ -5,6 +5,9 @@
 #   admin/          to the Cloudflare Pages project ami-admin (admin-staging.ami.uk.com)
 #   dynamics-sync/  to the Worker ami-dynamics-sync. Its schedule and secrets
 #                   stay as set in the dashboard.
+#   cpd-webinar/    to the Cloudflare Pages project ami-cpd-webinar
+#                   (ami-cpd-webinar.pages.dev), the seminar recordings CPD
+#                   page, made by this workflow the first time it runs.
 #
 # The two Pages projects were made by direct upload and stay that way. This
 # uploads to them exactly as dragging a zip in did, so every setting and secret
@@ -40,6 +43,7 @@ jobs:
       site: ${{ steps.f.outputs.site }}
       admin: ${{ steps.f.outputs.admin }}
       sync: ${{ steps.f.outputs.sync }}
+      webinar: ${{ steps.f.outputs.webinar }}
     steps:
       - uses: actions/checkout@v4
       - id: f
@@ -52,6 +56,8 @@ jobs:
               - 'admin/**'
             sync:
               - 'dynamics-sync/**'
+            webinar:
+              - 'cpd-webinar/**'
 
   site:
     needs: changes
@@ -93,3 +99,26 @@ jobs:
           # --keep-vars: the variables and secrets set in the dashboard stay as
           # they are. Without it a deploy replaces them with the file's.
           command: deploy --keep-vars
+
+  webinar:
+    needs: changes
+    if: needs.changes.outputs.webinar == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The project is made the first time. After that this step reports that
+      # it exists already, which is fine, so its failure is ignored.
+      - uses: cloudflare/wrangler-action@v3
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create ami-cpd-webinar --production-branch=main
+      # Reads cpd-webinar/wrangler.toml for the bindings. The one secret,
+      # SMTP2GO_API_KEY, is set in the dashboard and kept.
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cpd-webinar
+          command: pages deploy --branch=main --commit-dirty=true

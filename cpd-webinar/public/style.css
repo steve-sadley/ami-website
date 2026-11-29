@@ -1,0 +1,58 @@
+/* The AMI CPD assessment look, as used for the AGM 2026 assessment:
+   black header with a red rule, white page, red only as the accent. */
+:root{--black:#000;--red:#E40613;--red-dark:#B50410;--grey:#808080;--line:#E8E8E8;--pale:#F5F5F5;--green:#1B5E20}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--pale);color:#1A1A1A;line-height:1.5}
+header{background:var(--black);color:#fff;padding:22px 28px;border-bottom:4px solid var(--red)}
+header .wrap{max-width:960px;margin:0 auto;display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+header img{height:56px;width:auto;background:#fff;padding:6px 10px;border-radius:4px}
+header h1{margin:0;font-size:21px}
+header p{margin:4px 0 0;font-size:13px;opacity:.85}
+main{max-width:960px;margin:0 auto;padding:30px;background:#fff;min-height:70vh}
+h2{border-bottom:2px solid var(--red);padding-bottom:8px;margin:36px 0 16px;font-size:21px}
+.intro{background:var(--pale);border-left:4px solid var(--red);padding:16px 20px;border-radius:2px}
+.intro p{margin:0 0 8px}.intro p:last-child{margin:0}
+.user-form{display:grid;gap:16px;max-width:520px}
+.field{display:flex;flex-direction:column}
+.field label{font-weight:700;margin-bottom:6px;font-size:14px}
+.opt{font-weight:400;color:var(--grey)}
+.hint{font-size:13px;color:#555;margin-top:4px}
+.field input{padding:10px 12px;border:1px solid #CCC;border-radius:4px;font-size:15px;font-family:inherit}
+.field input:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 2px rgba(228,6,19,.15)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+button{background:var(--red);color:#fff;border:0;padding:12px 26px;border-radius:4px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+button:hover{background:var(--red-dark)}
+button:focus-visible{outline:3px solid #000;outline-offset:2px}
+button:disabled{background:var(--grey);cursor:not-allowed}
+button.ghost{background:#fff;color:var(--red);border:1px solid var(--red)}
+.err{color:var(--red);font-weight:700;min-height:1.2em;margin:0}
+.who-line{background:var(--pale);padding:10px 14px;border-radius:4px;font-size:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.who-line button{padding:6px 14px;font-size:14px}
+.video{border:1px solid var(--line);border-radius:6px;margin:26px 0;overflow:hidden}
+.vhead{padding:16px 20px;background:var(--pale);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.vhead h3{margin:0;font-size:18px}
+.vhead .by{margin:4px 0 0;font-size:14px;color:#444}
+.badge{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap;background:#fff;border:1px solid var(--line)}
+.badge.pass{background:#E8F5E9;border-color:#A5D6A7;color:var(--green)}
+.badge.used{background:#FFEBEE;border-color:#EF9A9A;color:var(--red)}
+.player{position:relative;padding-top:56.25%;background:#000}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vbody{padding:18px 20px}
+.question{background:var(--pale);border:1px solid var(--line);border-radius:4px;padding:16px 18px;margin-bottom:14px}
+.question fieldset{border:0;margin:0;padding:0;min-width:0}
+.question legend{font-weight:700;margin-bottom:10px;padding:0}
+.qnum{color:var(--red);margin-right:6px}
+.option{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;margin:4px 0;background:#fff;border:1px solid var(--line);border-radius:3px;cursor:pointer}
+.option:hover{border-color:var(--red)}
+.option input{margin-top:4px;accent-color:var(--red)}
+.option:has(input:checked){background:#FFE8EA;border-color:var(--red)}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.note{font-size:14px;color:#555}
+.result{padding:16px 18px;border-radius:4px;margin-top:10px}
+.result.pass{background:#E8F5E9;border-left:4px solid var(--green)}
+.result.fail{background:#FFEBEE;border-left:4px solid var(--red)}
+.result b.big{font-size:20px;display:block;margin-bottom:4px}
+.hidden{display:none!important}
+footer{max-width:960px;margin:0 auto;padding:18px 30px 40px;font-size:13px;color:#555}
+footer a{color:var(--red)}
+@media (max-width:600px){main{padding:20px 16px}header{padding:18px 16px}}

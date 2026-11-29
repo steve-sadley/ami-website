@@ -1,0 +1,21 @@
+# The Cloudflare Pages project ami-cpd-webinar: the seminar recordings page and
+# its Worker (public/_worker.js). Deployed by .github/workflows/deploy.yml on
+# every push to main that changes this folder.
+#
+# Because this file exists, the bindings below are the project's bindings and
+# the dashboard's own list for them is read only. The ONE secret,
+# SMTP2GO_API_KEY, is not here and never will be: it is set in the dashboard
+# (Settings, Variables and Secrets) and kept across deploys.
+name = "ami-cpd-webinar"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+
+[vars]
+FROM_EMAIL  = "no-reply@ami.uk.com"
+FROM_NAME   = "AMI CPD"
+ADMIN_EMAIL = "matthew.boulton@ami.uk.com"
+SITE_URL    = "https://ami-cpd-webinar.pages.dev"
+
+[[kv_namespaces]]
+binding = "ATTEMPTS"
+id = "b8da99989a654dc0aef2117e797288b7"   # ami-cpd-webinar-attempts

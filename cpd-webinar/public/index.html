@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seminar recordings: earn AMI CPD | Asbestos Management Institute</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <img src="/ami-logo.png" alt="AMI, Asbestos Management Institute" width="150" height="72">
+    <div>
+      <h1>Watch the seminar, earn CPD</h1>
+      <p>Regulation, the Law, and Our Asbestos Legacy &middot; AMI online seminar, 26 November 2026</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="intro">
+    <p>If you could not join the seminar on 26 November, you can still earn the CPD. There are three recordings, one for each speaker. Watch a recording, then answer the five questions under it.</p>
+    <p><b>Each recording is worth 1 core AMI CPD point.</b> You need four out of five (80%) to pass. You have two attempts at each recording.</p>
+    <p>When you pass, you and the AMI office both receive an email, and the office adds the point to your CPD record. If you attended the seminar live you already receive the 3 points for it, so there is no need to do this as well.</p>
+  </section>
+
+  <section id="details">
+    <h2>Your details</h2>
+    <form id="who" class="user-form" novalidate>
+      <div class="field">
+        <label for="name">Full name</label>
+        <input id="name" name="name" autocomplete="name" required maxlength="120">
+      </div>
+      <div class="field">
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+        <span class="hint">Use the address AMI holds for you, so the office can find your record.</span>
+      </div>
+      <div class="field">
+        <label for="number">AMI membership number <span class="opt">(if you know it)</span></label>
+        <input id="number" name="number" maxlength="20" inputmode="numeric">
+      </div>
+      <div class="hp" aria-hidden="true">
+        <label for="website">Leave this empty</label>
+        <input id="website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+      <div><button type="submit" id="go">Continue to the recordings</button></div>
+      <p id="whoerr" class="err" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="videos" class="hidden" aria-live="polite"></section>
+
+  <noscript><p class="err">This page needs JavaScript to show the recordings and mark your answers.</p></noscript>
+</main>
+
+<footer>
+  <p>Questions about your CPD? Email <a href="mailto:matthew.boulton@ami.uk.com">matthew.boulton@ami.uk.com</a> &middot; <a href="https://www.ami.uk.com/">www.ami.uk.com</a></p>
+</footer>
+
+<script src="/app.js?v=1"></script>
+</body>
+</html>
