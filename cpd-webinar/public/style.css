@@ -56,3 +56,12 @@ button.ghost{background:#fff;color:var(--red);border:1px solid var(--red)}
 footer{max-width:960px;margin:0 auto;padding:18px 30px 40px;font-size:13px;color:#555}
 footer a{color:var(--red)}
 @media (max-width:600px){main{padding:20px 16px}header{padding:18px 16px}}
+.gate{background:#FFF8E1;border-left:4px solid #F9A825;padding:12px 16px;border-radius:2px;margin-bottom:14px}
+.gate.done{background:#E8F5E9;border-left-color:var(--green)}
+.gate .note{margin:0 0 8px;color:#1A1A1A}
+.gate.done .bar{display:none}.gate.done .note{margin:0}
+.bar{height:8px;background:#fff;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:var(--red);transition:width .4s}
+fieldset.qs{border:0;margin:0;padding:0;min-width:0}
+form.locked .question{opacity:.45}
+form.locked .option{cursor:not-allowed}

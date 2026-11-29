@@ -30,22 +30,45 @@ const srv = http.createServer(async (req, res) => {
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 }).listen(8789);
 
+
+const FAKE_YT = `
+window.__plays = {};
+window.YT = { Player: function (el, o) {
+  var f = document.createElement('iframe'); f.src = 'about:blank'; el.replaceWith(f);
+  var id = o.videoId, t = 0;
+  this.getIframe = function () { return f; };
+  this.getDuration = function () { return 12; };
+  this.getPlayerState = function () { return window.__plays[id] ? 1 : 2; };
+  this.getCurrentTime = function () { if (window.__plays[id]) t += (window.__plays[id] === 'seek' ? 4 : 0.6); return t; };
+  setTimeout(function () { o.events.onReady(); }, 50);
+} };
+window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();`;
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1243/chrome-linux/chrome', args: ['--no-sandbox'] }).catch(() => chromium.launch({ args: ['--no-sandbox'] }));
 for (const [w, h] of [[1440, 900], [420, 860]]) {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/youtube/.test(m.text())) errs.push(m.text()); });
-  await page.route(/youtube-nocookie/, r => r.fulfill({ status: 200, body: '<body style="background:#111"></body>', contentType: 'text/html' }));
+  await page.route('https://www.youtube.com/iframe_api', r => r.fulfill({ status: 200, body: FAKE_YT, contentType: 'text/javascript' }));
   await page.goto('http://127.0.0.1:8789/');
   await page.click('#go'); ok((await page.textContent('#whoerr')).includes('full name'), 'asks for a name');
   await page.fill('#name', 'Pat Tester'); await page.fill('#email', `pat${w}@test.invalid`); await page.fill('#number', '010101');
   await page.click('#go');
   await page.waitForSelector('#v-lord');
   ok(await page.locator('.video').count() === 3, 'three recordings drawn');
-  ok(await page.locator('#v-cherrie iframe').getAttribute('src') === 'https://www.youtube-nocookie.com/embed/UYlQKS_a5mQ?rel=0', 'Cherrie video embedded');
+  ok(await page.locator('#v-cherrie iframe').count() === 1, 'Cherrie player drawn');
+  // Locked until watched.
+  const card = page.locator('#v-lord');
+  ok(await card.locator('fieldset.qs').evaluate(f => f.disabled), 'questions locked before watching');
+  ok((await card.locator('.gate .note').textContent()).includes('whole recording'), 'says why it is locked');
+  await page.evaluate(() => { window.__plays.aq1vk9YhhWw = true; });
+  await card.locator('form:not(.locked)').waitFor({ timeout: 15000 });
+  ok(!(await card.locator('fieldset.qs').evaluate(f => f.disabled)), 'questions open after the whole recording');
+  // Skipping through in jumps never opens them.
+  await page.evaluate(() => { window.__plays.cPoT30aDXHo = 'seek'; });
+  await page.waitForTimeout(2500);
+  ok(await page.locator('#v-emery fieldset.qs').evaluate(f => f.disabled), 'other recordings stay locked');
   await page.screenshot({ path: `/tmp/webinar-${w}.png`, fullPage: true });
   // A missing answer is caught before sending.
-  const card = page.locator('#v-lord');
   await card.locator('button[type=submit]').click();
   ok((await card.locator('.err').textContent()).includes('question 1'), 'missing answer caught');
   // Answer: first option on every question (Lord answers are 1,2,2,2,1 so this fails).
@@ -62,6 +85,7 @@ for (const [w, h] of [[1440, 900], [420, 860]]) {
   // Reload: the pass is remembered by the server.
   await page.reload(); await page.click('#go'); await page.waitForSelector('#v-lord');
   ok(await page.locator('#v-lord .result.pass').count() === 1, 'pass shown after reload');
+  ok(await page.locator('#v-lord iframe').count() === 1, 'passed recording still plays');
   // Nothing a visitor typed became markup.
   ok(errs.length === 0, 'no page errors or CSP reports: ' + errs.join(' | '));
   await page.screenshot({ path: `/tmp/webinar-${w}-done.png`, fullPage: true });

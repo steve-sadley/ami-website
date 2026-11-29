@@ -98,18 +98,13 @@
       ]),
       badge,
     ]);
-    var player = el('div', { class: 'player' }, [
-      el('iframe', {
-        src: 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.youtube) + '?rel=0',
-        title: v.title + ', ' + v.speaker,
-        loading: 'lazy',
-        allow: 'encrypted-media; picture-in-picture; fullscreen',
-        allowfullscreen: '',
-        referrerpolicy: 'strict-origin-when-cross-origin',
-      }),
-    ]);
+    var slot = el('div', { id: 'yt-' + v.id });
+    var player = el('div', { class: 'player' }, [slot]);
     var body = el('div', { class: 'vbody' });
     var section = el('section', { class: 'video', id: 'v-' + v.id }, [head, player, body]);
+    // Every card gets a working player. A second attempt, or a pass, means
+    // they already watched enough, so the questions are not locked again.
+    var tracker = watch(v, slot, s.attempts > 0 || s.passed);
 
     function settle(st) {
       var nb = badgeFor(st); head.replaceChild(nb, badge); badge = nb;
@@ -125,13 +120,100 @@
         'If you think something has gone wrong, email the AMI office.']));
       return section;
     }
-    body.appendChild(form(v, s, body, settle));
+    body.appendChild(form(v, s, body, settle, tracker));
     return section;
   }
 
-  function form(v, s, body, settle) {
+  /* ---------------------------------------------------------------------
+     Watching. The questions stay locked until the WHOLE recording has been
+     played (Steve, 29 November 2026). Each second is counted once, so
+     skipping ahead or playing the same minute twice does not add up to
+     more. The player is read four times a second and the stretch since the
+     last reading is counted only when it is short, which is ordinary
+     playback at any speed; a jump means a seek and counts nothing.
+     SLACK allows the last few seconds, which a player often never reports. Progress is kept in this browser, per email
+     and recording, so a member can stop and come back.
+
+     This is a gate in the browser, not proof: it stops people answering
+     without watching, which is what it is for.
+     --------------------------------------------------------------------- */
+  var SLACK = 3;   // seconds
+  var api = null;
+  function youtubeApi() {
+    if (api) return api;
+    api = new Promise(function (resolve, reject) {
+      if (window.YT && window.YT.Player) return resolve(window.YT);
+      var prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () { if (prev) prev(); resolve(window.YT); };
+      var t = document.createElement('script');
+      t.src = 'https://www.youtube.com/iframe_api';
+      t.onerror = function () { reject(new Error('blocked')); };
+      document.head.appendChild(t);
+      setTimeout(function () { reject(new Error('timeout')); }, 20000);
+    });
+    return api;
+  }
+
+  function watch(v, slot, already) {
+    var key = STORE + ':watched:' + who.email + ':' + v.id;
+    var saved = null; try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+    var seen = new Set(saved && saved.s || []);
+    var open = already || !!(saved && saved.open);
+    var duration = (saved && saved.d) || 0;
+    var listeners = [];
+    var t = {
+      open: function () { return open; },
+      share: function () { return duration ? Math.min(seen.size / Math.max(Math.floor(duration) - SLACK, 1), 1) : 0; },
+      on: function (fn) { listeners.push(fn); fn(t); },
+      failed: false,
+    };
+    function tell() { listeners.forEach(function (fn) { fn(t); }); }
+    function keep() {
+      try { localStorage.setItem(key, JSON.stringify({ s: Array.from(seen), d: duration, open: open })); } catch (e) {}
+    }
+
+    youtubeApi().then(function (YT) {
+      var p = new YT.Player(slot, {
+        host: 'https://www.youtube-nocookie.com',
+        videoId: v.youtube,
+        playerVars: { rel: 0, playsinline: 1, origin: location.origin },
+        events: {
+          onReady: function () {
+            var f = p.getIframe && p.getIframe();
+            if (f) f.setAttribute('title', v.title + ', ' + v.speaker);
+            duration = p.getDuration() || duration; tell();
+          },
+        },
+      });
+      var tick = 0, last = null;
+      setInterval(function () {
+        if (!p.getPlayerState || p.getPlayerState() !== 1) { last = null; return; }   // 1 is playing
+        duration = p.getDuration() || duration;
+        var now = p.getCurrentTime();
+        var end = Math.ceil(duration || Infinity);
+        if (last !== null && now > last && now - last <= 2.5) {
+          for (var x = Math.floor(last); x <= Math.floor(now); x++) if (x < end) seen.add(x);
+        } else if (now < end) {
+          seen.add(Math.floor(now));
+        }
+        last = now;
+        if (!open && duration && seen.size >= Math.floor(duration) - SLACK) open = true;
+        if (++tick % 20 === 0 || open) keep();
+        if (tick % 4 === 0 || open) tell();
+      }, 250);
+    }).catch(function () { t.failed = true; tell(); });
+    return t;
+  }
+
+  function form(v, s, body, settle, tracker) {
     var f = el('form', { novalidate: '' });
-    f.appendChild(el('p', { class: 'note', text: 'Watch the recording first, then answer all five questions. You need four right to pass.' }));
+    var gate = el('div', { class: 'gate' });
+    var bar = el('div', { class: 'bar' }, [el('span')]);
+    var said = el('p', { class: 'note' });
+    gate.appendChild(said); gate.appendChild(bar);
+    f.appendChild(gate);
+    var inner = el('fieldset', { class: 'qs' });
+    f.appendChild(inner);
     v.questions.forEach(function (q, qi) {
       var name = v.id + '-q' + qi;
       var fs = el('fieldset', null, [el('legend', null, [el('span', { class: 'qnum', text: 'Q' + (qi + 1) + '.' }), q.q])]);
@@ -140,13 +222,29 @@
         fs.appendChild(el('label', { class: 'option', for: id }, [
           el('input', { type: 'radio', name: name, id: id, value: String(oi) }), el('span', { text: o })]));
       });
-      f.appendChild(el('div', { class: 'question' }, [fs]));
+      inner.appendChild(el('div', { class: 'question' }, [fs]));
     });
     var btn = el('button', { type: 'submit', text: 'Submit my answers' });
     var msg = el('p', { class: 'err', role: 'alert' });
-    f.appendChild(el('div', { class: 'row' }, [btn, el('span', { class: 'note',
+    inner.appendChild(el('div', { class: 'row' }, [btn, el('span', { class: 'note',
       text: s.attempts > 0 ? 'This is your last attempt.' : 'You have two attempts.' })]));
-    f.appendChild(msg);
+    inner.appendChild(msg);
+
+    tracker.on(function (t) {
+      var open = t.open();
+      inner.disabled = !open;
+      f.classList.toggle('locked', !open);
+      bar.firstChild.style.width = Math.round(t.share() * 100) + '%';
+      if (open) {
+        gate.classList.add('done');
+        said.textContent = 'Thank you for watching. Answer all five questions below; you need four right to pass.';
+      } else if (t.failed) {
+        said.textContent = 'The video player could not load, so the questions cannot open. YouTube may be blocked on this network: please try another device or network, or email matthew.boulton@ami.uk.com.';
+      } else {
+        said.textContent = 'The questions open once you have watched the whole recording. You can pause and come back on this device. Watched so far: ' +
+          Math.round(t.share() * 100) + '%.';
+      }
+    });
 
     f.addEventListener('submit', function (e) {
       e.preventDefault(); msg.textContent = '';
@@ -164,7 +262,7 @@
             throw new Error(r.error);
           }
           settle(r.status);
-          shown(r, v, s, body, settle, f);
+          shown(r, v, s, body, settle, f, tracker);
         })
         .catch(function (x) {
           msg.textContent = x.message || 'Something went wrong. Please try again.';
@@ -174,7 +272,7 @@
     return f;
   }
 
-  function shown(r, v, s, body, settle, f) {
+  function shown(r, v, s, body, settle, f, tracker) {
     body.textContent = '';
     var mail = r.mailed ? ' A copy of your result is on its way to ' + who.email + '.' : '';
     if (r.passed) {
@@ -190,7 +288,7 @@
       var again = el('button', { type: 'button', class: 'ghost', text: 'Try again' });
       again.addEventListener('click', function () {
         body.textContent = '';
-        body.appendChild(form(v, { attempts: 1, left: 1 }, body, settle));
+        body.appendChild(form(v, { attempts: 1, left: 1 }, body, settle, tracker));
         document.getElementById('v-' + v.id).scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
       body.appendChild(box);
