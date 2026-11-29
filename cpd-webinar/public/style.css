@@ -60,8 +60,6 @@ footer a{color:var(--red)}
 .bar{height:8px;background:#fff;border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .bar span{display:block;height:100%;width:0;background:var(--red);transition:width .4s}
 fieldset.qs{border:0;margin:0;padding:0;min-width:0}
-form.locked .question{opacity:.45}
-form.locked .option{cursor:not-allowed}
 /* Tabs: the three recordings side by side */
 .vhead{padding:16px 20px;background:var(--pale);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
 .vtext{display:flex;flex-direction:column;gap:2px;min-width:0}

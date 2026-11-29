@@ -296,10 +296,19 @@
       text: s.attempts > 0 ? 'This is your last attempt.' : 'You have two attempts.' })]));
     inner.appendChild(msg);
 
+    // The questions are HIDDEN, not just greyed out, until the whole recording
+    // has played (Steve, 29 November 2026): the page is then just the video
+    // and how far through it they are. When they open during this visit, the
+    // page moves down to the first question.
+    var wasOpen = null;
     tracker.on(function (t) {
       var open = t.open();
       inner.disabled = !open;
-      f.classList.toggle('locked', !open);
+      inner.hidden = !open;
+      if (open && wasOpen === false) {
+        setTimeout(function () { inner.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+      }
+      wasOpen = open;
       bar.firstChild.style.width = Math.round(t.share() * 100) + '%';
       if (open) {
         gate.classList.add('done');
@@ -307,7 +316,7 @@
       } else if (t.failed) {
         said.textContent = 'The video player could not load, so the questions cannot open. YouTube may be blocked on this network: please try another device or network, or email matthew.boulton@ami.uk.com.';
       } else {
-        said.textContent = 'The questions open once you have watched the whole recording. You can pause and come back on this device. Watched so far: ' +
+        said.textContent = 'Five questions will appear here once you have watched the whole recording. You can pause and come back later on this device. Watched so far: ' +
           Math.round(t.share() * 100) + '%.';
       }
     });

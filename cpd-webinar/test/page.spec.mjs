@@ -68,15 +68,16 @@ for (const [w, h] of [[1440, 900], [420, 860]]) {
   ok(await page.locator('#t-lord').getAttribute('aria-selected') === 'true', 'aria-selected set');
   // Locked until watched.
   const card = page.locator('#v-lord');
-  ok(await card.locator('fieldset.qs').evaluate(f => f.disabled), 'questions locked before watching');
+  ok(await card.locator('fieldset.qs').evaluate(f => f.disabled && f.hidden), 'questions hidden before watching');
+  ok(await card.locator('.question').first().evaluate(q => !q.checkVisibility()), 'no question shows before watching');
   ok((await card.locator('.gate .note').textContent()).includes('whole recording'), 'says why it is locked');
   await page.evaluate(() => { window.__plays.aq1vk9YhhWw = true; });
-  await card.locator('form:not(.locked)').waitFor({ timeout: 15000 });
-  ok(!(await card.locator('fieldset.qs').evaluate(f => f.disabled)), 'questions open after the whole recording');
+  await card.locator('.question').first().waitFor({ state: 'visible', timeout: 15000 });
+  ok(!(await card.locator('fieldset.qs').evaluate(f => f.disabled || f.hidden)), 'questions appear after the whole recording');
   // Skipping through in jumps never opens them.
   await page.evaluate(() => { window.__plays.cPoT30aDXHo = 'seek'; });
   await page.waitForTimeout(2500);
-  ok(await page.locator('#v-emery fieldset.qs').evaluate(f => f.disabled), 'other recordings stay locked');
+  ok(await page.locator('#v-emery fieldset.qs').evaluate(f => f.disabled && f.hidden), 'other recordings stay hidden');
   await page.screenshot({ path: `/tmp/webinar-${w}.png`, fullPage: true });
   // A missing answer is caught before sending.
   await card.locator('button[type=submit]').click();
