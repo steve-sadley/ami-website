@@ -80,46 +80,36 @@
 
     states = {};
     data.videos.forEach(function (v) { states[v.id] = status[v.id] || { attempts: 0, passed: false, left: data.event.maxAttempts }; });
-    tally = el('div', { class: 'tally', 'aria-live': 'polite' });
-    box.appendChild(tally);
+    tally = el('p', { class: 'tally-head', 'aria-live': 'polite' });
+    tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'The three recordings' });
+    var panels = el('div', { class: 'panels' });
+    box.appendChild(tally); box.appendChild(tabs); box.appendChild(panels);
     cards = {};
-    data.videos.forEach(function (v, i) { box.appendChild(card(v, i, states[v.id])); });
+    data.videos.forEach(function (v, i) { panels.appendChild(card(v, i, states[v.id])); });
     drawTally();
-    // Open the first one still to do; if all are done, leave them folded.
-    var next = data.videos.filter(function (v) { return !states[v.id].passed && states[v.id].left > 0; })[0];
-    if (next) openCard(next.id, false);
+    // Show the first one still to do, or the first of all if every one is done.
+    var next = data.videos.filter(function (v) { return !states[v.id].passed && states[v.id].left > 0; })[0] || data.videos[0];
+    openCard(next.id, false);
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  /* The three recordings fold up, one open at a time. Opening one closes
-     the others and pauses their video, so two talks never play at once. */
-  var states = {}, cards = {}, tally = null;
+  /* The three recordings sit side by side as tabs, one showing at a time.
+     Changing tab pauses the video that was playing, so two talks never play
+     at once. Left and right arrow keys move between tabs. */
+  var states = {}, cards = {}, tally = null, tabs = null;
 
   function drawTally() {
     var n = data.videos.length;
     var got = data.videos.filter(function (v) { return states[v.id].passed; }).length;
     tally.textContent = '';
-    tally.appendChild(el('p', { class: 'tally-head' }, [
-      el('b', { text: 'Your progress: ' + got + ' of ' + n + ' points earned. ' }),
-      got === n ? 'All three done, thank you.' : 'Work through the ' + n + ' recordings below, one at a time.',
-    ]));
-    var row = el('ol', { class: 'steps' });
-    data.videos.forEach(function (v, i) {
-      var st = states[v.id];
-      var cls = st.passed ? 'done' : (st.left === 0 ? 'used' : '');
-      var b = el('button', { type: 'button', class: 'step ' + cls }, [
-        el('span', { class: 'dot', text: st.passed ? '\u2713' : String(i + 1) }),
-        el('span', { class: 'who', text: v.speaker }),
-      ]);
-      b.addEventListener('click', function () { openCard(v.id, true); });
-      row.appendChild(el('li', null, [b]));
-    });
-    tally.appendChild(row);
+    tally.appendChild(el('b', { text: 'Your progress: ' + got + ' of ' + n + ' points earned. ' }));
+    tally.appendChild(document.createTextNode(got === n ? 'All three done, thank you.' : 'Choose a recording below.'));
+    data.videos.forEach(function (v) { if (cards[v.id]) cards[v.id].mark(states[v.id]); });
   }
 
   function openCard(id, scroll) {
     Object.keys(cards).forEach(function (k) { cards[k].set(k === id); });
-    if (scroll) cards[id].section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (scroll) tabs.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function badgeFor(s) {
@@ -132,34 +122,53 @@
   function card(v, i, s) {
     var badge = badgeFor(s);
     var n = data.videos.length;
-    var toggle = el('button', { type: 'button', class: 'vhead', 'aria-expanded': 'false', 'aria-controls': 'p-' + v.id }, [
-      el('span', { class: 'vtext' }, [
+
+    // The tab: number or tick, speaker, and where they are with it.
+    var dot = el('span', { class: 'dot' });
+    var tabState = el('span', { class: 'tstate' });
+    var tab = el('button', { type: 'button', role: 'tab', class: 'tab', id: 't-' + v.id,
+                             'aria-selected': 'false', 'aria-controls': 'p-' + v.id, tabindex: '-1' }, [
+      dot, el('span', { class: 'tlabel' }, [el('span', { class: 'tname', text: v.speaker }), tabState]),
+    ]);
+    tab.addEventListener('click', function () { openCard(v.id, false); });
+    tab.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      var to = data.videos[(i + d + n) % n].id;
+      openCard(to, false); document.getElementById('t-' + to).focus();
+    });
+    tabs.appendChild(tab);
+
+    var head = el('div', { class: 'vhead' }, [
+      el('div', { class: 'vtext' }, [
         el('span', { class: 'eyebrow', text: 'Recording ' + (i + 1) + ' of ' + n }),
-        el('span', { class: 'vtitle', text: v.title }),
+        el('h3', { class: 'vtitle', text: v.title }),
         el('span', { class: 'by', text: v.speaker + ', ' + v.role }),
       ]),
-      el('span', { class: 'vside' }, [badge, el('span', { class: 'chev', 'aria-hidden': 'true' })]),
+      badge,
     ]);
-    var head = el('h3', { class: 'vh' }, [toggle]);
     var slot = el('div', { id: 'yt-' + v.id });
     var player = el('div', { class: 'player' }, [slot]);
     var body = el('div', { class: 'vbody' });
-    var panel = el('div', { class: 'vpanel', id: 'p-' + v.id, hidden: '' }, [player, body]);
-    var section = el('section', { class: 'video', id: 'v-' + v.id }, [head, panel]);
+    var section = el('section', { class: 'video', id: 'v-' + v.id }, [head, player, body]);
+    var panel = el('div', { role: 'tabpanel', id: 'p-' + v.id, 'aria-labelledby': 't-' + v.id, hidden: '' }, [section]);
     var tracker = watch(v, slot, s.attempts > 0 || s.passed);
     cards[v.id] = {
-      section: section,
-      isOpen: function () { return !panel.hidden; },
       set: function (on) {
         panel.hidden = !on;
-        toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
-        section.classList.toggle('open', on);
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.tabIndex = on ? 0 : -1;
         if (!on) tracker.pause();
       },
+      mark: function (st) {
+        tab.classList.toggle('done', !!st.passed);
+        tab.classList.toggle('used', !st.passed && st.left === 0);
+        dot.textContent = st.passed ? '\u2713' : String(i + 1);
+        tabState.textContent = st.passed ? 'Passed, 1 point' : st.left === 0 ? 'Attempts used' :
+                               st.attempts > 0 ? '1 attempt left' : '1 core point';
+      },
     };
-    toggle.addEventListener('click', function () {
-      if (panel.hidden) openCard(v.id, false); else cards[v.id].set(false);
-    });
 
     function settle(st) {
       var nb = badgeFor(st); badge.parentNode.replaceChild(nb, badge); badge = nb;
@@ -169,15 +178,15 @@
     if (s.passed) {
       body.appendChild(el('div', { class: 'result pass' }, [el('b', { class: 'big', text: 'You have passed this one.' }),
         'The point has gone to the AMI office to add to your record.']));
-      return section;
+      return panel;
     }
     if (s.left === 0) {
       body.appendChild(el('div', { class: 'result fail' }, [el('b', { class: 'big', text: 'Both attempts have been used.' }),
         'If you think something has gone wrong, email the AMI office.']));
-      return section;
+      return panel;
     }
     body.appendChild(form(v, s, body, settle, tracker));
-    return section;
+    return panel;
   }
 
   /* ---------------------------------------------------------------------

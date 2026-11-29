@@ -29,29 +29,6 @@ button.ghost{background:#fff;color:var(--red);border:1px solid var(--red)}
 .who-line{background:var(--pale);padding:10px 14px;border-radius:4px;font-size:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
 .who-line button{padding:6px 14px;font-size:14px}
 .video{border:1px solid var(--line);border-radius:6px;margin:26px 0;overflow:hidden}
-h3.vh{margin:0;font-size:inherit}
-.vhead{all:unset;box-sizing:border-box;width:100%;cursor:pointer;padding:16px 20px;background:var(--pale);display:flex;justify-content:space-between;gap:14px;align-items:center}
-.vhead:hover{background:#EDEDED}
-.vhead:focus-visible{outline:3px solid #000;outline-offset:-3px}
-.video.open .vhead{border-bottom:1px solid var(--line)}
-.vtext{display:flex;flex-direction:column;gap:2px;min-width:0}
-.eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--red)}
-.vtitle{font-size:18px;font-weight:700;color:#1A1A1A}
-.vhead .by{font-size:14px;color:#444;font-weight:400}
-.vside{display:flex;align-items:center;gap:12px;flex-shrink:0}
-.chev{display:inline-block;width:12px;height:12px;border-right:3px solid #333;border-bottom:3px solid #333;transform:rotate(45deg);margin:-6px 4px 0}
-.video.open .chev{transform:rotate(-135deg);margin-top:6px}
-.video{margin:14px 0}
-.tally{background:var(--pale);border-radius:6px;padding:14px 18px;margin:18px 0 6px}
-.tally-head{margin:0 0 10px}
-.steps{list-style:none;margin:0;padding:0;display:flex;gap:10px;flex-wrap:wrap}
-.step{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 6px;font-size:14px}
-.step:hover{border-color:var(--red)}
-.step:focus-visible{outline:3px solid #000}
-.dot{width:26px;height:26px;border-radius:50%;background:#333;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
-.step.done .dot{background:var(--green)}
-.step.used .dot{background:var(--red)}
-@media (max-width:600px){.vhead{flex-direction:column;align-items:flex-start}.vside{width:100%;justify-content:space-between}}
 .badge{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap;background:#fff;border:1px solid var(--line)}
 .badge.pass{background:#E8F5E9;border-color:#A5D6A7;color:var(--green)}
 .badge.used{background:#FFEBEE;border-color:#EF9A9A;color:var(--red)}
@@ -85,3 +62,26 @@ footer a{color:var(--red)}
 fieldset.qs{border:0;margin:0;padding:0;min-width:0}
 form.locked .question{opacity:.45}
 form.locked .option{cursor:not-allowed}
+/* Tabs: the three recordings side by side */
+.vhead{padding:16px 20px;background:var(--pale);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.vtext{display:flex;flex-direction:column;gap:2px;min-width:0}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--red)}
+.vtitle{font-size:18px;font-weight:700;margin:0}
+.vhead .by{font-size:14px;color:#444}
+.video{margin:0;border-radius:0 0 6px 6px;border-top:0}
+.tally-head{margin:18px 0 12px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border-bottom:3px solid var(--red)}
+.tab{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px;background:#E9E9E9;border-radius:6px 6px 0 0;min-width:0}
+.tab:hover{background:#DEDEDE}
+.tab:focus-visible{outline:3px solid #000;outline-offset:-3px}
+.tab[aria-selected=true]{background:var(--black);color:#fff}
+.dot{flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#333;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.tab[aria-selected=true] .dot{background:var(--red)}
+.tab.done .dot{background:var(--green)}
+.tab.used .dot{background:var(--grey)}
+.tlabel{display:flex;flex-direction:column;min-width:0}
+.tname{font-weight:700;font-size:15px;line-height:1.25}
+.tstate{font-size:12.5px;opacity:.8}
+.tab.done .tstate{color:var(--green);opacity:1;font-weight:700}
+.tab[aria-selected=true].done .tstate{color:#9CE0A4}
+@media (max-width:600px){.tab{flex-direction:column;align-items:flex-start;gap:6px;padding:10px}.tname{font-size:13.5px}.tstate{font-size:12px}.vhead{flex-direction:column}}
