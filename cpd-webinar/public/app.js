@@ -64,6 +64,10 @@
   });
 
   function draw(status) {
+    if (data.event.closed) {
+      $('whoerr').textContent = 'This closed on ' + data.event.closesText + ', so no more points can be earned here.';
+      return;
+    }
     $('details').classList.add('hidden');
     var box = $('videos'); box.textContent = ''; box.classList.remove('hidden');
 

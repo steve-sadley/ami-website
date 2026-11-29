@@ -40,13 +40,13 @@ and Matthew should NOT add a point for it.
   point after checking they are a member and did not attend live.
 - Secret `SMTP2GO_API_KEY` set by Steve in the dashboard; without it
   `/api/submit` answers 503 and records nothing. Sent from no-reply@ami.uk.com.
-- Tests: `node cpd-webinar/test/worker.spec.mjs` (27) and
+- Tests: `node cpd-webinar/test/worker.spec.mjs` (30) and
   `node cpd-webinar/test/page.spec.mjs` (48, Chromium, stand-in YouTube
   player). Both seen to fail with their rules removed.
 - Reset an attempt: KV key
   `attempt:ami-seminar-2026-11-26:<cherrie|emery|lord>:<email>`.
-- IN JANUARY: load the same videos and questions into "CPD to read and watch"
-  (0041) with event key `ami-seminar-2026-11-26`, then retire this page. 0041
+- CLOSES 28 FEBRUARY 2027 (enforced in the Worker, 410 after). Then load the same videos and questions into "CPD to read and watch"
+  (0041) with event key `ami-seminar-2026-11-26` if wanted, and retire this page. 0041
   has `vimeo_id` only and the /learn watcher speaks Vimeo, so YouTube support
   is needed there first, or the recordings move to Vimeo.
 

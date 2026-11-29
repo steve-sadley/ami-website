@@ -94,5 +94,17 @@ globalThis.fetch = async () => { throw new Error('down'); };
 r = await post('/api/submit', { ...me, email: 'down@test.invalid', video: 'lord', answers: right(VIDEOS[2]) }); j = await r.json();
 ok(j.passed && j.mailed === false && store.has('attempt:ami-seminar-2026-11-26:lord:down@test.invalid'), 'recorded despite mail failure');
 
+// 13. After the closing date nothing is marked or recorded.
+globalThis.fetch = async () => new Response('{"data":{}}');
+const realNow = Date.now; Date.now = () => Date.parse('2027-03-01T00:00:01Z');
+const before = store.size;
+r = await post('/api/submit', { ...me, email: 'late@test.invalid', video: 'cherrie', answers: right(VIDEOS[0]) });
+ok(r.status === 410 && store.size === before, 'closed after 28 February: refused, nothing recorded');
+j = await (await get('/api/questions')).json(); ok(j.event.closed === true, 'questions say closed');
+Date.now = () => Date.parse('2027-02-28T23:59:00Z');
+r = await post('/api/submit', { ...me, email: 'late@test.invalid', video: 'cherrie', answers: right(VIDEOS[0]) });
+ok(r.status === 200, 'still open at 23:59 on 28 February');
+Date.now = realNow;
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

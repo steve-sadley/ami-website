@@ -73,10 +73,13 @@ function questions() {
     id: v.id, title: v.title, speaker: v.speaker, role: v.role, youtube: v.youtube,
     questions: v.questions.map(q => ({ q: q.q, opts: q.opts })),
   }));
-  const { code, title, subtitle, pointsPerVideo, pointType, passMark, maxAttempts } = EVENT;
-  return json({ event: { code, title, subtitle, pointsPerVideo, pointType, passMark, maxAttempts }, videos },
+  const { code, title, subtitle, pointsPerVideo, pointType, passMark, maxAttempts, closes, closesText } = EVENT;
+  return json({ event: { code, title, subtitle, pointsPerVideo, pointType, passMark, maxAttempts, closes, closesText,
+                         closed: isClosed() }, videos },
               200, { 'Cache-Control': 'public, max-age=300' });
 }
+
+const isClosed = (now = Date.now()) => now > Date.parse(EVENT.closes);
 
 // -----------------------------------------------------------------------------
 // Where an address has got to
@@ -112,6 +115,9 @@ async function submit(body, env, origin) {
 
   // Without the mail key nobody would tell the office about a pass, so the
   // point would be lost. Refuse before anything is recorded or used up.
+  if (isClosed())
+    return json({ error: `This closed on ${EVENT.closesText}, so no more points can be earned here.` }, 410);
+
   if (!env.SMTP2GO_API_KEY)
     return json({ error: 'The assessment is not open yet. Please try again later today.' }, 503);
 

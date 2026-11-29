@@ -18,6 +18,9 @@ export const EVENT = {
   pointType: 'core',
   passMark: 80,      // per cent, per video
   maxAttempts: 2,    // per video, per email address, as the 2027 scheme allows
+  // Steve, 29 November 2026. The end of 28 February in the UK, which is GMT.
+  closes: '2027-02-28T23:59:59Z',
+  closesText: '28 February 2027',
 };
 
 export const VIDEOS = [
