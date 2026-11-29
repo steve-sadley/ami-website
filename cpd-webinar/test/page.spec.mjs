@@ -56,6 +56,13 @@ for (const [w, h] of [[1440, 900], [420, 860]]) {
   await page.waitForSelector('#v-lord');
   ok(await page.locator('.video').count() === 3, 'three recordings drawn');
   ok(await page.locator('#v-cherrie iframe').count() === 1, 'Cherrie player drawn');
+  // Folded: the first is open, the other two closed, and the tally shows three.
+  ok(await page.locator('#p-cherrie').isVisible() && !(await page.locator('#p-emery').isVisible()) && !(await page.locator('#p-lord').isVisible()), 'only the first recording open');
+  ok(await page.locator('.tally .step').count() === 3, 'tally shows three');
+  ok((await page.locator('#v-lord .eyebrow').textContent()) === 'Recording 3 of 3', 'says 3 of 3');
+  await page.locator('#v-lord .vhead').click();
+  ok(await page.locator('#p-lord').isVisible() && !(await page.locator('#p-cherrie').isVisible()), 'opening one closes the other');
+  ok(await page.locator('#v-lord .vhead').getAttribute('aria-expanded') === 'true', 'aria-expanded set');
   // Locked until watched.
   const card = page.locator('#v-lord');
   ok(await card.locator('fieldset.qs').evaluate(f => f.disabled), 'questions locked before watching');
@@ -82,8 +89,13 @@ for (const [w, h] of [[1440, 900], [420, 860]]) {
   await card.locator('button[type=submit]').click();
   await card.locator('.result.pass').waitFor();
   ok((await card.locator('.badge').textContent()) === 'Passed, 1 point', 'badge after a pass');
+  ok((await page.locator('.tally-head').textContent()).includes('1 of 3 points'), 'tally counts the pass');
+  await card.getByText('Go to the next recording').click();
+  ok(await page.locator('#p-cherrie').isVisible() && !(await page.locator('#p-lord').isVisible()), 'next recording opens');
+  await page.screenshot({ path: `/tmp/webinar-${w}-fold.png`, fullPage: true });
   // Reload: the pass is remembered by the server.
   await page.reload(); await page.click('#go'); await page.waitForSelector('#v-lord');
+  await page.locator('#v-lord .vhead').click();
   ok(await page.locator('#v-lord .result.pass').count() === 1, 'pass shown after reload');
   ok(await page.locator('#v-lord iframe').count() === 1, 'passed recording still plays');
   // Nothing a visitor typed became markup.

@@ -78,8 +78,48 @@
       change,
     ]));
 
-    data.videos.forEach(function (v, i) { box.appendChild(card(v, i, status[v.id] || { attempts: 0, passed: false, left: data.event.maxAttempts })); });
+    states = {};
+    data.videos.forEach(function (v) { states[v.id] = status[v.id] || { attempts: 0, passed: false, left: data.event.maxAttempts }; });
+    tally = el('div', { class: 'tally', 'aria-live': 'polite' });
+    box.appendChild(tally);
+    cards = {};
+    data.videos.forEach(function (v, i) { box.appendChild(card(v, i, states[v.id])); });
+    drawTally();
+    // Open the first one still to do; if all are done, leave them folded.
+    var next = data.videos.filter(function (v) { return !states[v.id].passed && states[v.id].left > 0; })[0];
+    if (next) openCard(next.id, false);
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* The three recordings fold up, one open at a time. Opening one closes
+     the others and pauses their video, so two talks never play at once. */
+  var states = {}, cards = {}, tally = null;
+
+  function drawTally() {
+    var n = data.videos.length;
+    var got = data.videos.filter(function (v) { return states[v.id].passed; }).length;
+    tally.textContent = '';
+    tally.appendChild(el('p', { class: 'tally-head' }, [
+      el('b', { text: 'Your progress: ' + got + ' of ' + n + ' points earned. ' }),
+      got === n ? 'All three done, thank you.' : 'Work through the ' + n + ' recordings below, one at a time.',
+    ]));
+    var row = el('ol', { class: 'steps' });
+    data.videos.forEach(function (v, i) {
+      var st = states[v.id];
+      var cls = st.passed ? 'done' : (st.left === 0 ? 'used' : '');
+      var b = el('button', { type: 'button', class: 'step ' + cls }, [
+        el('span', { class: 'dot', text: st.passed ? '\u2713' : String(i + 1) }),
+        el('span', { class: 'who', text: v.speaker }),
+      ]);
+      b.addEventListener('click', function () { openCard(v.id, true); });
+      row.appendChild(el('li', null, [b]));
+    });
+    tally.appendChild(row);
+  }
+
+  function openCard(id, scroll) {
+    Object.keys(cards).forEach(function (k) { cards[k].set(k === id); });
+    if (scroll) cards[id].section.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function badgeFor(s) {
@@ -91,23 +131,39 @@
 
   function card(v, i, s) {
     var badge = badgeFor(s);
-    var head = el('div', { class: 'vhead' }, [
-      el('div', null, [
-        el('h3', { text: (i + 1) + '. ' + v.title }),
-        el('p', { class: 'by', text: v.speaker + ', ' + v.role }),
+    var n = data.videos.length;
+    var toggle = el('button', { type: 'button', class: 'vhead', 'aria-expanded': 'false', 'aria-controls': 'p-' + v.id }, [
+      el('span', { class: 'vtext' }, [
+        el('span', { class: 'eyebrow', text: 'Recording ' + (i + 1) + ' of ' + n }),
+        el('span', { class: 'vtitle', text: v.title }),
+        el('span', { class: 'by', text: v.speaker + ', ' + v.role }),
       ]),
-      badge,
+      el('span', { class: 'vside' }, [badge, el('span', { class: 'chev', 'aria-hidden': 'true' })]),
     ]);
+    var head = el('h3', { class: 'vh' }, [toggle]);
     var slot = el('div', { id: 'yt-' + v.id });
     var player = el('div', { class: 'player' }, [slot]);
     var body = el('div', { class: 'vbody' });
-    var section = el('section', { class: 'video', id: 'v-' + v.id }, [head, player, body]);
-    // Every card gets a working player. A second attempt, or a pass, means
-    // they already watched enough, so the questions are not locked again.
+    var panel = el('div', { class: 'vpanel', id: 'p-' + v.id, hidden: '' }, [player, body]);
+    var section = el('section', { class: 'video', id: 'v-' + v.id }, [head, panel]);
     var tracker = watch(v, slot, s.attempts > 0 || s.passed);
+    cards[v.id] = {
+      section: section,
+      isOpen: function () { return !panel.hidden; },
+      set: function (on) {
+        panel.hidden = !on;
+        toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+        section.classList.toggle('open', on);
+        if (!on) tracker.pause();
+      },
+    };
+    toggle.addEventListener('click', function () {
+      if (panel.hidden) openCard(v.id, false); else cards[v.id].set(false);
+    });
 
     function settle(st) {
-      var nb = badgeFor(st); head.replaceChild(nb, badge); badge = nb;
+      var nb = badgeFor(st); badge.parentNode.replaceChild(nb, badge); badge = nb;
+      states[v.id] = st; drawTally();
     }
 
     if (s.passed) {
@@ -160,11 +216,12 @@
     var seen = new Set(saved && saved.s || []);
     var open = already || !!(saved && saved.open);
     var duration = (saved && saved.d) || 0;
-    var listeners = [];
+    var listeners = [], yp = null;
     var t = {
       open: function () { return open; },
       share: function () { return duration ? Math.min(seen.size / Math.max(Math.floor(duration) - SLACK, 1), 1) : 0; },
       on: function (fn) { listeners.push(fn); fn(t); },
+      pause: function () { try { if (yp && yp.pauseVideo) yp.pauseVideo(); } catch (e) {} },
       failed: false,
     };
     function tell() { listeners.forEach(function (fn) { fn(t); }); }
@@ -173,7 +230,7 @@
     }
 
     youtubeApi().then(function (YT) {
-      var p = new YT.Player(slot, {
+      var p = yp = new YT.Player(slot, {
         host: 'https://www.youtube-nocookie.com',
         videoId: v.youtube,
         playerVars: { rel: 0, playsinline: 1, origin: location.origin },
@@ -279,6 +336,12 @@
       body.appendChild(el('div', { class: 'result pass' }, [
         el('b', { class: 'big', text: 'Passed: ' + r.score + ' out of ' + r.total + ' (' + r.percentage + '%)' }),
         'You have earned 1 core AMI CPD point. The AMI office has been told and will add it to your record.' + mail]));
+      var next = data.videos.filter(function (x) { return x.id !== v.id && !states[x.id].passed && states[x.id].left > 0; })[0];
+      if (next) {
+        var go = el('button', { type: 'button', text: 'Go to the next recording: ' + next.speaker });
+        go.addEventListener('click', function () { openCard(next.id, true); });
+        body.appendChild(el('div', { class: 'row' }, [go]));
+      }
       return;
     }
     var box = el('div', { class: 'result fail' }, [
