@@ -1,6 +1,6 @@
 # AMI website: project handover
 
-Last updated: 29 November 2026, 15:35. Sixteen sessions.
+Last updated: 30 November 2026, 00:05. Sixteen sessions.
 
 RULE FOR HANDOVERS, confirmed by Steve on 31 July 2026 and repeated after it was
 missed. Follow this EVERY time:
@@ -63,6 +63,23 @@ members, lock.
 Zoom advice given: record to the cloud with "Record active speaker with shared
 screen" (or shared screen only, with "Record thumbnails when sharing" off), set
 in both account and personal settings; stop recording before the closing photo.
+
+# AGREED 30 NOVEMBER: CPD INTEGRITY FOR JANUARY
+
+Steve asked how to make read and watch CPD hard to answer with AI. Seven
+measures agreed for the new site's CPD section at launch: questions only the
+item can answer, domain-locked Vimeo, questions inside the recording with a
+time limit, a bank of 10 to 12 drawn and shuffled, a short reflection, a Code
+of Conduct declaration, and AI triage of every submission (a flag means a
+person looks; AI never fails anybody). Full plan and order of work:
+`db/README-cpd-integrity-plan.md` and the project doc
+`claude/ami-cpd-integrity-plan.md`. Needs the seminar speakers' slides.
+
+Also on 29 November: the non-attendee list (63) went to the mailer; 9 were
+held back by suppressions (8 Dynamics "do not bulk email" flags, Calum Grant's
+address hard bounced). Eight personal drafts were put in Steve's Outlook for
+him to send from info@ami.uk.com at 10:00 on 30 November. Calum Grant's
+address and Robert Ferry's membership to check.
 
 # START HERE: STATE AT 22 NOVEMBER, 21:50
 
