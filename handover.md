@@ -1,6 +1,6 @@
 # AMI website: project handover
 
-Last updated: 30 November 2026, 00:05. Sixteen sessions.
+Last updated: 2 December 2026, 12:55. Sixteen sessions.
 
 RULE FOR HANDOVERS, confirmed by Steve on 31 July 2026 and repeated after it was
 missed. Follow this EVERY time:
@@ -64,6 +64,25 @@ Zoom advice given: record to the cloud with "Record active speaker with shared
 screen" (or shared screen only, with "Record thumbnails when sharing" off), set
 in both account and personal settings; stop recording before the closing photo.
 
+# NEW ON 2 DECEMBER: MEMBER DIRECTORY (admin 53, database 0071)
+
+A Member directory screen in the admin app (Today): a table of every member
+with both emails, mobile, business and home address, employer, job title and
+office notes, with Export to Excel. Membership staff only. Notes are stamped
+with the writer by the database, never edited, deletable by the writer or a
+super user, and copied to the audit log. Every export is written to the audit
+log first; if it cannot be, nothing downloads. Detail: `db/README-0071.md`.
+Applied on staging with Steve's approval and checked; admin 53 deployed.
+Tests: 1,062 database (75 has 20), admin browser 76 (28), all 12 admin suites;
+test 19 now expects v53.
+
+Mobile and addresses are empty for all 120 members: members enter them on
+/profile. Offered: bring phone and address from Dynamics with the sync (awaiting
+Steve).
+
+Supabase approval prompts: twice the apply_migration prompt timed out unseen.
+Tell Steve to watch for it before calling, and it went through.
+
 # AGREED 30 NOVEMBER: CPD INTEGRITY FOR JANUARY
 
 Steve asked how to make read and watch CPD hard to answer with AI. Seven
@@ -89,8 +108,8 @@ in site/, admin/ or db/ changed on 29 November.
 | Part | Version | State |
 | --- | --- | --- |
 | Site | **92** | deployed from GitHub 22 November, 21:22 |
-| Admin app | **52** | deployed from GitHub 22 November, 21:42 |
-| Database | 0001 to **0070** | all run on staging by Claude through the Supabase connection, with Steve's agreement, plus the old site content import (data, `db/seeds/old-site-import.sql`) |
+| Admin app | **53** | deployed from GitHub 2 December (Member directory) |
+| Database | 0001 to **0071** | all run on staging by Claude through the Supabase connection, with Steve's agreement, plus the old site content import (data, `db/seeds/old-site-import.sql`) |
 | GitHub | steve-sadley/ami-website | a push to main deploys site/, admin/, the dynamics-sync Worker and cpd-webinar/ |
 | Security check | **9** | 570 of 571 passed, 1 skipped (needs a members-only guidance document on staging). Covers 0064 to 0067 |
 
