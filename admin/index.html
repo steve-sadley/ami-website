@@ -480,7 +480,7 @@ const { createClient } = window.supabase;
 
    Bump it on every bundle. A number that lags is worse than none, because it
    answers the question wrongly rather than not at all. */
-const APP_VERSION = 54;
+const APP_VERSION = 55;
 
 /* =====================================================================
    PAGES, the document types
@@ -1258,9 +1258,22 @@ const SCREENS = [
       const { data, error } = await sb.rpc('grant_role_by_email',
         { p_email: row.person_id || '', p_role: row.role_code || '', p_name: row.new_name || null });
       if (error) return error.message;
-      return data && data.created
-        ? `${data.email} has been added and will hold the role from the first time they sign in with that address.`
-        : null;
+      // 0073: and invite them, so they can actually get in. Somebody already
+      // signed in is told nothing new.
+      const inv = await inviteStaff(data.email);
+      return inv.ok ? (inv.text ? inv.text + ' They will hold the role.' : null)
+                    : `The role was granted, but ${inv.text} They will hold the role.`;
+    },
+    // 0073: whether each person has signed in, and an Invite for those who have not.
+    rowNote: r => {
+      const p = (lookups.people || []).find(o => String(o.id) === String(r.person_id));
+      if (!p) return '';
+      return p.auth_user_id ? 'signed in'
+        : p.invited_at ? 'invited ' + fmtDate(p.invited_at) + ', not signed in yet' : 'not signed in yet';
+    },
+    rowActs: r => {
+      const p = (lookups.people || []).find(o => String(o.id) === String(r.person_id));
+      return p && !p.auth_user_id ? [{ t: p.invited_at ? 'Invite again' : 'Invite', go: () => inviteRow(p) }] : [];
     },
     fields:[
       {c:'person_id', t:'person', ref:'people', refLabel:'email', w:300, req:true, label:'Email address'},
@@ -1503,7 +1516,8 @@ async function loadLookups(s){
     // A typed person (0072) is always read again: a grant may have just made one.
     if (!(f.t === 'fk' || f.t === 'person') || (lookups[f.ref] && f.t !== 'person')) continue;
     const keyCol = f.refKey || 'id';
-    const { data } = await sb.from(f.ref).select(`${keyCol}, ${f.refLabel}`).order(f.refLabel);
+    const extra = f.t === 'person' ? ', auth_user_id, invited_at' : '';
+    const { data } = await sb.from(f.ref).select(`${keyCol}, ${f.refLabel}${extra}`).order(f.refLabel);
     lookups[f.ref] = data || [];
     lookups[f.ref + ':key'] = keyCol;
   }
@@ -2299,6 +2313,42 @@ function zipStored(files){
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, Object.keys(files).length, true);
   e.setUint16(10, Object.keys(files).length, true); e.setUint32(12, size, true); e.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(e.buffer)]);
+}
+
+/* ---------------- inviting staff (0073) ----------------
+   Supabase does not let anybody make their own account, so somebody given a
+   role has to be invited. The site does it, because it needs the service key;
+   this page only asks, with the super user's own sign in, and the database
+   decides. Answers { ok, text } in words for the office. */
+async function inviteStaff(email){
+  try {
+    const { data } = await sb.auth.getSession();
+    const token = data && data.session && data.session.access_token;
+    if (!token) return { ok:false, text:'you are signed out, so no invitation was sent. Sign in again and press Invite.' };
+    const res = await fetch(SITE + '/api/admin/invite', { method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }) });
+    const text = await res.text();
+    let out = null; try { out = JSON.parse(text); } catch {}
+    if (!out) return { ok:false, text:`the site gave an unexpected answer (${res.status}), so no invitation was sent. Press Invite to try again.` };
+    if (!res.ok) return { ok:false, text:'no invitation was sent: ' + friendly(out.error || 'refused') };
+    if (out.already) return { ok:true, text:'' };
+    return { ok:true, text: out.sent === 'link'
+      ? `A sign in link has been emailed to ${out.email}.`
+      : `An invitation has been emailed to ${out.email}. They click the link in it to get in.` };
+  } catch {
+    return { ok:false, text:'the site could not be reached, so no invitation was sent. Press Invite to try again.' };
+  }
+}
+
+async function inviteRow(p){
+  if (!confirm(`Email an invitation to ${p.email}?`)) return;
+  const inv = await inviteStaff(p.email);
+  await loadLookups(screen);
+  await load();
+  message(inv.ok
+    ? { k:'ok', t: inv.text || `${p.email} has already signed in, so nothing was sent.` }
+    : { k:'err', t: inv.text.charAt(0).toUpperCase() + inv.text.slice(1) });
 }
 
 function activeSwitch(r){
@@ -5166,6 +5216,11 @@ function render(err){
     };
   });
   g.querySelectorAll('[data-del]').forEach(b => b.onclick = () => del(b.dataset.del));
+  g.querySelectorAll('[data-rowact]').forEach(b => b.onclick = () => {
+    const [id, k] = b.dataset.rowact.split('|');
+    const row = rows.find(x => String(x[screen.pk || 'id']) === id);
+    if (row) screen.rowActs(row)[+k].go();
+  });
   g.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { adds.splice(+b.dataset.drop,1); render(); });
   bar();
 }
@@ -5174,9 +5229,12 @@ function tr(r, isnew, i){
   const pk = screen.pk || 'id';
   const idx = isnew ? i : rows.indexOf(r);
   const tds = screen.fields.map(f => `<td>${cell(f, r[f.c], idx, isnew)}</td>`).join('');
+  const extra = !isnew && screen.rowActs
+    ? screen.rowActs(r).map((a, k) => `<button class="btn" data-rowact="${esc(String(r[pk]))}|${k}">${esc(a.t)}</button> `).join('')
+    : '';
   const acts = isnew
     ? `<button class="btn-x" data-drop="${i}">Remove</button>`
-    : (screen.noDel ? ''
+    : extra + (screen.noDel ? ''
        : `<button class="btn-x" data-del="${esc(String(r[pk]))}">Delete</button>`);
   return `<tr>${tds}<td class="acts">${acts}</td></tr>`;
 }
@@ -5200,7 +5258,9 @@ function cell(f, v, idx, isnew){
     case 'person': {
       if (isnew) return `<input type="email" ${d} value="${esc(v ?? '')}" placeholder="name@example.com" autocomplete="off">`;
       const p = (lookups[f.ref] || []).find(o => String(o.id) === String(v));
-      return `<span class="cellText">${esc(p ? p[f.refLabel] : 'unknown')}</span>`;
+      const note = screen.rowNote ? screen.rowNote({ [f.c]: v }) : '';
+      return `<span class="cellText">${esc(p ? p[f.refLabel] : 'unknown')}${note
+        ? `<span class="dimline" style="display:block">${esc(note)}</span>` : ''}</span>`;
     }
     case 'newonly':
       return isnew ? `<input ${d} value="${esc(v ?? '')}" placeholder="${esc(f.placeholder || '')}">` : '';

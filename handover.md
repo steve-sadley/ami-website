@@ -64,6 +64,14 @@ Zoom advice given: record to the cloud with "Record active speaker with shared
 screen" (or shared screen only, with "Record thumbnails when sharing" off), set
 in both account and personal settings; stop recording before the closing photo.
 
+# NEW ON 2 DECEMBER: STAFF INVITATIONS (site 93, admin 55, database 0073)
+
+Matthew could not sign in: Supabase sign ups are off, so a new role holder had
+no account. Granting a role now also invites them through the site, and each
+grant shows whether the person has signed in, with an Invite button. Never go
+to the Supabase dashboard to make staff accounts again. `db/README-0073.md`.
+Test 19 expects v55. Database tests 1,084.
+
 # NEW ON 2 DECEMBER: ROLES BY TYPED EMAIL (admin 54, database 0072)
 
 Who holds which role now takes a typed email address (and an optional name)
@@ -114,9 +122,9 @@ in site/, admin/ or db/ changed on 29 November.
 
 | Part | Version | State |
 | --- | --- | --- |
-| Site | **92** | deployed from GitHub 22 November, 21:22 |
-| Admin app | **54** | deployed from GitHub 2 December (roles by typed email) |
-| Database | 0001 to **0072** | all run on staging by Claude through the Supabase connection, with Steve's agreement, plus the old site content import (data, `db/seeds/old-site-import.sql`) |
+| Site | **93** | deployed from GitHub 2 December (staff invitations, Worker only) |
+| Admin app | **55** | deployed from GitHub 2 December (staff invitations) |
+| Database | 0001 to **0073** | all run on staging by Claude through the Supabase connection, with Steve's agreement, plus the old site content import (data, `db/seeds/old-site-import.sql`) |
 | GitHub | steve-sadley/ami-website | a push to main deploys site/, admin/, the dynamics-sync Worker and cpd-webinar/ |
 | Security check | **9** | 570 of 571 passed, 1 skipped (needs a members-only guidance document on staging). Covers 0064 to 0067 |
 

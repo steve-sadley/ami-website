@@ -191,6 +191,25 @@ export default {
       return contact(request, env);
     }
 
+    // Inviting a member of staff (0073). Asked for by the admin app with the
+    // super user's own sign in; the database decides whether they may.
+    if (url.pathname === '/api/admin/invite') {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: {
+          ...corsFor(request),
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+          'Access-Control-Max-Age': '86400',
+        } });
+      }
+      if (request.method !== 'POST') {
+        return new Response('This address sends a staff invitation, by POST.', {
+          status: 405, headers: { Allow: 'POST' },
+        });
+      }
+      return inviteStaff(request, env);
+    }
+
     if (url.pathname === '/api/mail/drain') {
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: {
@@ -996,6 +1015,97 @@ async function drainAllowed(request, env){
     const me = Array.isArray(out) ? out[0] : out;
     return !!(me && (me.roles || []).some(r => STAFF_ROLES.includes(r)));
   } catch { return false; }
+}
+
+/* ---------- inviting a member of staff (0073) ----------
+
+   New sign ups are off in Supabase, deliberately, so somebody given a role on
+   "Who holds which role" could not get in: their sign in link was refused
+   because they had no account. This makes the account and sends the
+   invitation, which needs the service key, so it is here and not in a browser.
+
+   It does nothing until the database, asked AS THE SUPER USER who pressed the
+   button, says they may and that the address belongs to somebody who already
+   holds a role (staff_invite_check, 0073). So it can only ever invite staff a
+   super user has already chosen, never an arbitrary address.
+
+   The invitation goes to the person's WORK email as the website holds it,
+   because that is the address link_account() (0017) matches on their first
+   sign in. Somebody with an account that was never joined to their record
+   gets an ordinary sign in link instead; somebody already signed in gets
+   nothing, and the screen says so. */
+async function inviteStaff(request, env){
+  const json = (body, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+                         ...corsFor(request) },
+    });
+
+  if (!env.SUPABASE_URL || !env.SUPABASE_SECRET || !env.SUPABASE_ANON)
+    return json({ error: 'Inviting is not set up on the site yet.', at: 'bindings' }, 503);
+  const wrongProject = keyMismatch(env);
+  if (wrongProject) return json({ error: 'Inviting is not set up on the site yet.', at: 'wrong-project' }, 503);
+
+  const token = bearer(request);
+  if (!token) return json({ error: 'You are signed out. Sign in again and try once more.', at: 'auth' }, 401);
+
+  let email = '';
+  try { email = String((await request.json()).email || '').trim(); } catch {}
+  if (!email) return json({ error: 'No email address was given.', at: 'input' }, 400);
+
+  // 1. The database decides, as the super user.
+  let info;
+  try {
+    const res = await asMember(env, token, 'staff_invite_check', { p_email: email });
+    const text = await res.text();
+    let out = null; try { out = JSON.parse(text); } catch {}
+    if (!res.ok) {
+      const said = (out && (out.message || out.error)) || text || 'refused';
+      const status = out && out.code === '42501' ? 403 : res.status === 401 ? 401 : 400;
+      return json({ error: said, at: 'check' }, status);
+    }
+    info = one(out);
+  } catch (e) {
+    return json({ error: 'The database could not be reached. Try again in a moment.', at: 'check' }, 500);
+  }
+  if (!info || !info.email) return json({ error: 'The database did not answer as expected.', at: 'check' }, 500);
+  if (info.linked) return json({ ok: true, already: true, email: info.email });
+
+  // 2. Where the link should land: the admin app that asked, if it is ours.
+  const origin = request.headers.get('Origin') || '';
+  const landing = (ADMIN_ORIGINS.includes(origin) ? origin : ADMIN_ORIGINS[0]) + '/';
+  const base = env.SUPABASE_URL.replace(/\/$/, '');
+  const svc = secretKey(env);
+
+  try {
+    // The service key on both headers, as storage needs and the auth admin API
+    // accepts (see THE SUPABASE KEY RULES in the build notes).
+    const inv = await fetch(`${base}/auth/v1/invite?redirect_to=${encodeURIComponent(landing)}`, {
+      method: 'POST',
+      headers: { apikey: svc, Authorization: `Bearer ${svc}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: info.email, data: { invited_as: 'staff' } }),
+    });
+    if (inv.ok) return json({ ok: true, sent: 'invitation', email: info.email });
+
+    const text = await inv.text();
+    let out = null; try { out = JSON.parse(text); } catch {}
+    const code = out && (out.error_code || out.code);
+    const msg = (out && (out.msg || out.message || out.error_description)) || text;
+
+    // An account exists but was never joined to the record: a sign in link does it.
+    if (inv.status === 422 && (/email_exists|user_already_exists/.test(String(code)) || /already been registered|already exists/i.test(msg))) {
+      const otp = await fetch(`${base}/auth/v1/otp?redirect_to=${encodeURIComponent(landing)}`, {
+        method: 'POST',
+        headers: { apikey: anonKey(env), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: info.email, create_user: false }),
+      });
+      if (otp.ok) return json({ ok: true, sent: 'link', email: info.email });
+      return json({ error: 'Supabase would not send a sign in link: ' + (await otp.text()).slice(0, 200), at: 'otp' }, 500);
+    }
+    return json({ error: 'Supabase would not send the invitation: ' + String(msg).slice(0, 200), at: 'invite' }, 500);
+  } catch (e) {
+    return json({ error: 'Supabase could not be reached. Try again in a moment.', at: 'invite' }, 500);
+  }
 }
 
 async function drainMail(request, env){

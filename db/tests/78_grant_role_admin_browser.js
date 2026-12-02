@@ -41,8 +41,9 @@ const ROWS = {
   role_grants: [
     { id:'g1', person_id:'p1', role_code:'super_user', granted_at:'2026-08-08T00:00:00Z' },
     { id:'g2', person_id:'p2', role_code:'administrator', granted_at:'2026-10-30T00:00:00Z' } ],
-  people: [ { id:'p1', email:'steve.sadley@arca.org.uk' }, { id:'p2', email:'reena.munir@arca.org.uk' },
-            { id:'p3', email:'some.member@example.test' } ],
+  people: [ { id:'p1', email:'steve.sadley@arca.org.uk', auth_user_id:'u1', invited_at:null },
+            { id:'p2', email:'reena.munir@arca.org.uk', auth_user_id:null, invited_at:null },
+            { id:'p3', email:'some.member@example.test', auth_user_id:null, invited_at:null } ],
   app_roles: [ { code:'super_user', name:'Super user' }, { code:'administrator', name:'Administrator' },
                { code:'membership', name:'Membership staff' }, { code:'editor', name:'Editor' } ],
 };
@@ -101,6 +102,13 @@ Object.defineProperty(window, 'supabase', { configurable: true, value: { createC
   page.on('dialog', d => d.accept());
   await page.addInitScript(STUB);
   await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+  const invites = [];
+  let inviteAnswer = { status: 200, body: { ok: true, sent: 'invitation', email: 'matthew.boulton@ami.uk.com' } };
+  await page.route('**/api/admin/invite', r => {
+    invites.push({ auth: r.request().headers()['authorization'], body: JSON.parse(r.request().postData() || '{}') });
+    r.fulfill({ status: inviteAnswer.status, contentType: 'application/json',
+                headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(inviteAnswer.body) });
+  });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/index.html');
   await page.waitForTimeout(900);
   const nav = n => page.evaluate(n => [...document.querySelectorAll('#nav button')].find(b => b.textContent === n).click(), n);
@@ -113,13 +121,17 @@ Object.defineProperty(window, 'supabase', { configurable: true, value: { createC
   await page.waitForTimeout(500);
   const t = await page.evaluate(() => ({
     heads: [...document.querySelectorAll('#grid th')].map(h => h.textContent).filter(Boolean),
-    words: [...document.querySelectorAll('#grid tbody .cellText')].map(e => e.textContent),
+    words: [...document.querySelectorAll('#grid tbody .cellText')].map(e => e.firstChild.textContent),
     personSelects: [...document.querySelectorAll('#grid tbody select[data-col="person_id"]')].length,
     nameInputs: [...document.querySelectorAll('#grid tbody input[data-col="new_name"]')].length }));
   ok(t.heads.join('|') === 'Email address|Name, if new|Role|Granted', 'the columns: ' + t.heads.join(', '));
   ok(t.words.join('|') === 'steve.sadley@arca.org.uk|reena.munir@arca.org.uk', 'each saved grant shows the email as words');
   ok(t.personSelects === 0, 'there is no list of everybody on the website to pick from');
   ok(t.nameInputs === 0, 'a saved grant has no name box');
+  const st = await page.evaluate(() => [...document.querySelectorAll('#grid tbody tr')].map(tr => ({
+    text: tr.textContent.replace(/\s+/g, ' '), invite: !!tr.querySelector('[data-rowact]') })));
+  ok(/signed in/.test(st[0].text) && !st[0].invite, 'somebody signed in says so and has no Invite button');
+  ok(/not signed in yet/.test(st[1].text) && st[1].invite, 'somebody who has not signed in says so and can be invited');
   const sel = (await w()).find(x => x[0] === 'role_grants' && x[1] === 'select');
   ok(sel && !/new_name/.test(sel[2]), 'the screen does not ask the database for the name column it does not have: ' + (sel && sel[2]));
 
@@ -140,8 +152,10 @@ Object.defineProperty(window, 'supabase', { configurable: true, value: { createC
   ok(rpc && rpc[2].p_email === 'matthew.boulton@ami.uk.com' && rpc[2].p_role === 'membership' && rpc[2].p_name === 'Matthew Boulton',
      'saving sends the typed address, the role and the name to grant_role_by_email');
   ok(!calls.some(x => x[0] === 'role_grants' && x[1] === 'insert'), 'and never inserts into role_grants directly');
-  ok(/1 change saved\..*will hold the role from the first time they sign in/.test(await msg()),
-     'a new person is announced: ' + await msg());
+  ok(invites.length === 1 && invites[0].body.email === 'matthew.boulton@ami.uk.com' && invites[0].auth === 'Bearer T',
+     'granting a role also asks the site to invite them, with the super user\'s own sign in');
+  ok(/1 change saved\..*invitation has been emailed to matthew\.boulton@ami\.uk\.com/.test(await msg()),
+     'and the office is told the invitation went: ' + await msg());
 
   // ---- 3. A refusal is shown ----------------------------------------------------
   await page.evaluate(() => { window.__rpcAnswer = { error: { message: 'reena.munir@arca.org.uk already holds that role.' } }; });
@@ -152,6 +166,18 @@ Object.defineProperty(window, 'supabase', { configurable: true, value: { createC
   await page.click('#save');
   await page.waitForTimeout(500);
   ok(/already holds that role/.test(await msg()), 'a refusal from the database is shown in its words');
+  ok(invites.length === 1, 'and nobody is invited when the grant was refused');
+
+  // ---- 4. The Invite button ------------------------------------------------------
+  inviteAnswer = { status: 200, body: { ok: true, sent: 'invitation', email: 'reena.munir@arca.org.uk' } };
+  await page.evaluate(() => document.querySelector('[data-rowact]').click());
+  await page.waitForTimeout(500);
+  ok(invites.length === 2 && invites[1].body.email === 'reena.munir@arca.org.uk', 'Invite sends for that person');
+  ok(/invitation has been emailed to reena\.munir/.test(await msg()), 'and says so');
+  inviteAnswer = { status: 500, body: { error: 'Supabase would not send the invitation: Email rate limit exceeded', at: 'invite' } };
+  await page.evaluate(() => document.querySelector('[data-rowact]').click());
+  await page.waitForTimeout(500);
+  ok(/No invitation was sent: .*rate limit/i.test(await msg()), 'a failure is said in words: ' + await msg());
 
   ok(!errors.length, 'no script errors: ' + errors.join(' | '));
   const csp = await page.evaluate(() => window.__csp);
