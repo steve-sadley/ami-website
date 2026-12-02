@@ -101,6 +101,11 @@ main .lede{color:var(--muted);font-size:.89rem;margin:6px 0 0;max-width:78ch}
 .head .btn{margin-left:auto;flex:none}
 
 /* ---------- grid ---------- */
+table.dir td{vertical-align:top;font-size:.86rem;line-height:1.45}
+table.dir td .tag{font-size:.7rem}
+.dimline{color:var(--muted);font-size:.8rem}
+.notes-list{max-height:280px;overflow:auto;margin-bottom:14px}
+.note-item{border-left:3px solid var(--line,#e2e6ea);padding:6px 10px;margin-bottom:10px}
 table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);
   border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
 thead th{text-align:left;font-size:.63rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
@@ -474,7 +479,7 @@ const { createClient } = window.supabase;
 
    Bump it on every bundle. A number that lags is worse than none, because it
    answers the question wrongly rather than not at all. */
-const APP_VERSION = 52;
+const APP_VERSION = 53;
 
 /* =====================================================================
    PAGES, the document types
@@ -792,6 +797,10 @@ const SCREENS = [
   { group:'Today', key:'admin_member_list', title:'Members', queue:'members',
     needs:['super_user','administrator','membership','editor','moderator'],
     lede:'Everybody on the record, active or not. The switch is the whole of membership management: on means they appear on the public register, can post on the forum and hold a card. Off means they do not, and nothing is deleted. Who moved it and when is recorded by the database rather than by this page.' },
+
+  { group:'Today', key:'admin_member_directory', title:'Member directory', queue:'directory',
+    needs:['super_user','administrator','membership'],
+    lede:'Every member with every way of reaching them: both emails and which one AMI writes to, mobile, business and home address, employer and job title, and the office\'s notes. Emails come from Dynamics; the mobile and addresses are the member\'s own, entered on their profile, so they fill in as members sign in. Notes are for the office only: members never see them. Export to Excel takes the rows on screen, so choose a tab or search first to export part of the list. Every export is written down with who did it and when, because this list holds home addresses.' },
 
   { group:'Today', key:'admin_cpd_queue', title:'CPD to review', queue:'cpd',
     needs:['super_user','administrator','membership'],
@@ -1588,6 +1597,23 @@ const QUEUES = {
     },
   },
 
+  /* The member directory (0071). A table rather than cards, because the point
+     of it is to read across: who, how to reach them, what the office knows. */
+  directory: {
+    tabs: [
+      { k:'active',   t:'Active',   f:r => r.is_active },
+      { k:'inactive', t:'Inactive', f:r => !r.is_active },
+      { k:'gaps',     t:'No phone or address', f:r => !r.mobile && !r.business_address && !r.home_address },
+      { k:'notes',    t:'With notes', f:r => r.notes_count > 0 },
+      { k:'all',      t:'Everyone', f:() => true },
+    ],
+    order: 'family_name', desc: false, exportable: true,
+    search: r => [r.membership_number, r.given_name, r.family_name, r.work_email, r.private_email, r.mobile,
+                  r.business_address, r.home_address, r.employer, r.grade, r.last_note].join(' '),
+    empty: 'Nobody matches that.',
+    table: rows => directoryTable(rows),
+  },
+
   cpd: {
     tabs: [
       { k:'pending',  t:'Pending',  f:r => r.status === 'pending' },
@@ -1969,6 +1995,7 @@ function renderQueue(){
       <input id="qSearch" placeholder="Search" value="${esc(filter.q || '')}" style="min-width:230px">
       <span class="count">${shown.length > SHOW_MAX ? `First ${SHOW_MAX} of ${shown.length}: search to narrow` : shown.length + ' shown'}</span>
       ${q.drain ? `<button class="btn" id="qDrain">Send queued mail</button>` : ''}
+      ${q.exportable ? `<button class="btn" id="qExport" ${shown.length ? '' : 'disabled style="opacity:.4"'}>Export ${shown.length} to Excel</button>` : ''}
       ${q.load && roles.includes('super_user') ? `<button class="btn-x" id="qLoad">Create website members</button>` : ''}
       ${q.ai ? `<button class="btn-x" id="qAsk">Ask Claude</button>` : ''}
       ${q.ai && aiAcceptable().length ? `<button class="btn" id="qAiAccept">Accept the ${aiAcceptable().length} Claude recommends</button>` : ''}
@@ -1980,8 +2007,9 @@ function renderQueue(){
       <button class="btn-x" id="qReject" ${picked.size?'':'disabled style="opacity:.4"'}>Reject selected</button>
     </div>` : ''}`;
 
-  const body = shown.length
-    ? shown.slice(0, SHOW_MAX).map(r => {
+  const body = !shown.length ? `<div class="empty">${esc(q.empty)}</div>`
+    : q.table ? q.table(shown.slice(0, SHOW_MAX))
+    : shown.slice(0, SHOW_MAX).map(r => {
         const c = q.card(r);
         const tick = q.tick && q.tick(r)
           ? `<label class="sel" style="margin-bottom:8px"><input type="checkbox" data-pick="${esc(r.id)}"
@@ -1992,8 +2020,7 @@ function renderQueue(){
           ${c.body ? `<div class="body">${esc(c.body)}</div>` : ''}
           ${c.note ? `<div class="why">${esc(c.note)}</div>` : ''}</div>
           <div class="acts">${acts}</div></div>`;
-      }).join('')
-    : `<div class="empty">${esc(q.empty)}</div>`;
+      }).join('');
 
   $('grid').innerHTML = head + body;
 
@@ -2029,6 +2056,12 @@ function renderQueue(){
         : { k:'ok', t:'Nothing was waiting.' });
   };
   if ($('qAccept')) $('qAccept').onclick = () => reviewCpd([...picked], 'accepted');
+  // The export takes every row the tab and search show, not only the first SHOW_MAX drawn.
+  if ($('qExport')) $('qExport').onclick = () => exportDirectory(shown, tab.t, term);
+  $('grid').querySelectorAll('[data-notes]').forEach(b => b.onclick = () => {
+    const row = qRows.find(r => String(r.id) === b.dataset.notes);
+    if (row) notesDialog(row);
+  });
   if ($('qAsk')) $('qAsk').onclick = () => askClaude($('qAsk'));
   if ($('qLoad')) $('qLoad').onclick = () => dynLoadMembers();
   if ($('qAiAccept')) $('qAiAccept').onclick = () => acceptRecommended();
@@ -2040,6 +2073,216 @@ function renderQueue(){
     (card.acts.find(a => a.t === t) || {}).go?.();
   });
   $('grid').querySelectorAll('[data-switch]').forEach(el => el.onclick = () => toggleActive(el.dataset.switch));
+}
+
+/* ---------------- the member directory (0071) ---------------- */
+function directoryTable(rows){
+  const line = (v, cls) => v ? `<div${cls ? ` class="${cls}"` : ''}>${esc(v)}</div>` : '';
+  const none = '<span style="color:var(--muted)">none held</span>';
+  const body = rows.map(r => {
+    const pref = r.private_email && r.preferred_email === 'private' ? 'private' : 'work';
+    const mails = [
+      r.work_email ? `<div>${esc(r.work_email)} <span class="tag">work${pref === 'work' && r.private_email ? ', used' : ''}</span></div>` : '',
+      r.private_email ? `<div>${esc(r.private_email)} <span class="tag">private${pref === 'private' ? ', used' : ''}</span></div>` : '',
+    ].join('') || none;
+    const notes = r.notes_count
+      ? `<div style="max-width:260px">${esc(String(r.last_note).slice(0, 140))}${String(r.last_note).length > 140 ? '…' : ''}</div>
+         <div class="dimline">${fmtDate(r.last_note_at)}${r.notes_count > 1 ? ` &middot; ${r.notes_count} notes` : ''}</div>`
+      : '';
+    return `<tr>
+      <td><b>${esc(r.given_name)} ${esc(r.family_name)}</b>${r.post_nominals ? ' ' + esc(r.post_nominals) : ''}
+        <div class="dimline">${esc(r.membership_number)} &middot; ${esc(r.grade)}</div>
+        <div>${statusTag(r.is_active ? (r.status || 'current') : (r.status || 'inactive'))}</div></td>
+      <td>${mails}</td>
+      <td>${r.mobile ? esc(r.mobile) : none}</td>
+      <td>${r.business_address ? line(r.business_address) : none}</td>
+      <td>${r.home_address ? line(r.home_address) : none}</td>
+      <td>${line(r.employer)}${line(r.current_job_title, 'dimline')}</td>
+      <td>${notes}<button class="btn-x" data-notes="${esc(r.id)}" style="margin-top:6px">${r.notes_count ? 'Notes' : 'Add a note'}</button></td>
+    </tr>`;
+  }).join('');
+  return `<div style="overflow-x:auto"><table class="dir"><thead><tr>
+      <th>Member</th><th>Emails</th><th>Mobile</th><th>Business address</th><th>Home address</th><th>Employer</th><th>Notes</th>
+    </tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+/* The office's notes on one member. A note is never edited: delete it and
+   write it again. The database stamps who wrote it and keeps a copy of every
+   note added or removed in the audit log, and only the writer or a super user
+   can delete one. A delete the database refused comes back with no rows, not
+   an error, so that is what is checked. */
+async function notesDialog(r){
+  const { data, error } = await sb.from('admin_member_notes').select('*')
+    .eq('member_id', r.id).order('created_at', { ascending: false });
+  const list = error ? `<div class="msg err">${esc(friendly(error.message))}</div>`
+    : !(data || []).length ? '<p class="dimline">No notes yet.</p>'
+    : data.map(n => `<div class="note-item">
+        <div style="white-space:pre-wrap">${esc(n.body)}</div>
+        <div class="dimline">${esc(n.written_by || 'Unknown')} &middot; ${fmtWhen(n.created_at)}
+          ${n.mine || roles.includes('super_user') ? ` &middot; <a href="#" data-delnote="${esc(n.id)}">delete</a>` : ''}</div>
+      </div>`).join('');
+  dialog({
+    title: `${r.given_name} ${r.family_name}: notes`,
+    sub: 'For the office only. Members never see these. A note cannot be edited: delete it and write it again.',
+    fields: [{ id:'note', label:'Add a note', type:'textarea', value:'' }],
+    ok: 'Add note',
+    go: async v => {
+      const body = v.note.trim();
+      if (!body) return 'Write the note first.';
+      if (body.length > 4000) return 'A note can be at most 4,000 characters.';
+      const { error } = await sb.from('member_notes').insert({ member_id: r.id, body });
+      if (error) return friendly(error.message);
+      await loadQueue();
+      message({ k:'ok', t:`Note added for ${r.given_name} ${r.family_name}.` });
+      return null;
+    },
+  });
+  $('mBody').insertAdjacentHTML('afterbegin', `<div class="notes-list">${list}</div>`);
+  $('mBody').querySelectorAll('[data-delnote]').forEach(a => a.onclick = async e => {
+    e.preventDefault();
+    if (!confirm('Delete this note? A copy stays in the audit log.')) return;
+    const { data: gone, error } = await sb.from('member_notes').delete().eq('id', a.dataset.delnote).select('id');
+    if (error || !(gone || []).length) {
+      $('mMsg').innerHTML = `<div class="msg err">${esc(error ? friendly(error.message)
+        : 'That note was not deleted. Only the person who wrote it, or a super user, can delete it.')}</div>`;
+      return;
+    }
+    $('modal').classList.remove('on');
+    await loadQueue();
+    notesDialog(qRows.find(x => x.id === r.id) || r);
+  });
+}
+
+/* Export to Excel: a real .xlsx, built here from the rows on screen, with
+   every note in full. The export is written to the audit log FIRST, and if
+   that cannot be done nothing is downloaded: a spreadsheet of home addresses
+   leaving the system must always be on the record. Every cell is a plain
+   string, never a formula, so a note or name beginning "=" cannot run as one
+   when the file is opened. */
+async function exportDirectory(rows, tabName, term){
+  const btn = $('qExport');
+  if (btn) { btn.disabled = true; btn.textContent = 'Preparing'; }
+  try {
+    const { error: logErr } = await sb.rpc('record_member_export',
+      { p_rows: rows.length, p_what: (tabName + (term ? ', search: ' + term : '')).slice(0, 60) });
+    if (logErr) { message({ k:'err', t: 'Not exported, because the export could not be recorded: ' + friendly(logErr.message) }); return; }
+
+    // Every note, in full, newest first, for the rows being exported.
+    const ids = new Set(rows.map(r => r.id)), byMember = {};
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data, error } = await sb.from('admin_member_notes').select('member_id,body,created_at,written_by')
+        .order('created_at', { ascending: false }).order('id').range(from, from + 999);
+      if (error) { message({ k:'err', t: friendly(error.message) }); return; }
+      (data || []).forEach(n => { if (ids.has(n.member_id)) (byMember[n.member_id] = byMember[n.member_id] || []).push(n); });
+      if (!data || data.length < 1000) break;
+    }
+
+    const head = ['Membership number','Given name','Family name','Post nominals','Grade','Status','Active',
+                  'Employer','Job title','Joined','Work email','Private email','AMI writes to',
+                  'Mobile','Business address','Home address','Number of notes','Notes'];
+    const out = rows.map(r => [
+      r.membership_number, r.given_name, r.family_name, r.post_nominals, r.grade, r.status, r.is_active ? 'Yes' : 'No',
+      r.employer, r.current_job_title, r.joined_on ? fmtDate(r.joined_on) : '', r.work_email, r.private_email,
+      r.contact_email, r.mobile, r.business_address, r.home_address, r.notes_count || 0,
+      (byMember[r.id] || []).map(n => `${fmtDate(n.created_at)}, ${n.written_by || 'unknown'}: ${n.body}`).join('\n\n'),
+    ]);
+    const blob = xlsxBlob('Members', head, out);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `AMI-member-directory-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    message({ k:'ok', t:`Exported ${rows.length} ${rows.length === 1 ? 'member' : 'members'}. The export has been recorded. Keep the file somewhere only the office can reach, and delete it when done.` });
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = `Export ${rows.length} to Excel`; }
+  }
+}
+
+/* A minimal .xlsx writer: the five parts Excel needs, every cell an inline
+   string or a number, zipped with the "stored" method (no compression) so no
+   library is needed. A bold, frozen header row and sensible column widths. */
+function xlsxBlob(sheetName, head, rows){
+  const x = v => String(v == null ? '' : v)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
+  const cell = (v, r, c, style) => typeof v === 'number'
+    ? `<c r="${col(c)}${r}"${style}><v>${v}</v></c>`
+    : `<c r="${col(c)}${r}" t="inlineStr"${style}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+  const all = [head, ...rows];
+  const widths = head.map((h, c) => Math.min(60, Math.max(10, ...all.map(r => String(r[c] == null ? '' : r[c]).split('\n')[0].length + 2))));
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${all.map((r, i) => `<row r="${i + 1}">${r.map((v, c) => cell(v, i + 1, c, i === 0 ? ' s="1"' : ' s="2"')).join('')}</row>`).join('')}</sheetData>
+<autoFilter ref="A1:${col(head.length - 1)}${all.length}"/>
+</worksheet>`;
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="${x(sheetName)}" sheetId="1" r:id="rId1"/></sheets>
+<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${x(sheetName)}'!$A$1:$${col(head.length - 1)}$${all.length}</definedName></definedNames>
+</workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`,
+    'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>
+</styleSheet>`,
+    'xl/worksheets/sheet1.xml': sheet,
+  };
+  return new Blob([zipStored(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+// A zip with no compression, which is a valid zip and all Excel needs.
+function zipStored(files){
+  const enc = new TextEncoder(), crcT = zipStored.t || (zipStored.t = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t; })());
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], central = []; let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nb = enc.encode(name), data = enc.encode(text), c = crc(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint16(8, 0, true); h.setUint32(14, c, true); h.setUint32(18, data.length, true);
+    h.setUint32(22, data.length, true); h.setUint16(26, nb.length, true);
+    parts.push(new Uint8Array(h.buffer), nb, data);
+    const d = new DataView(new ArrayBuffer(46));
+    d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x0800, true);
+    d.setUint32(16, c, true); d.setUint32(20, data.length, true); d.setUint32(24, data.length, true);
+    d.setUint16(28, nb.length, true); d.setUint32(42, offset, true);
+    central.push(new Uint8Array(d.buffer), nb);
+    offset += 30 + nb.length + data.length;
+  }
+  const size = central.reduce((n, b) => n + b.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, Object.keys(files).length, true);
+  e.setUint16(10, Object.keys(files).length, true); e.setUint32(12, size, true); e.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)]);
 }
 
 function activeSwitch(r){
