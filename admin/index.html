@@ -104,6 +104,7 @@ main .lede{color:var(--muted);font-size:.89rem;margin:6px 0 0;max-width:78ch}
 table.dir td{vertical-align:top;font-size:.86rem;line-height:1.45}
 table.dir td .tag{font-size:.7rem}
 .dimline{color:var(--muted);font-size:.8rem}
+.cellText{display:inline-block;padding:8px 2px;font-size:.9rem}
 .notes-list{max-height:280px;overflow:auto;margin-bottom:14px}
 .note-item{border-left:3px solid var(--line,#e2e6ea);padding:6px 10px;margin-bottom:10px}
 table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);
@@ -479,7 +480,7 @@ const { createClient } = window.supabase;
 
    Bump it on every bundle. A number that lags is worse than none, because it
    answers the question wrongly rather than not at all. */
-const APP_VERSION = 53;
+const APP_VERSION = 54;
 
 /* =====================================================================
    PAGES, the document types
@@ -1249,10 +1250,23 @@ const SCREENS = [
 
   { group:'System', key:'role_grants', title:'Who holds which role',
     lede:'Granted and removed by a super user only, and every change is written to the audit log with both people named. There should be at least two super users, or one person leaving stops anybody being granted anything.',
-    order:'granted_at', desc:true, noEdit:true, fields:[
-      {c:'person_id', t:'fk', ref:'people', refLabel:'email', w:280, req:true, label:'Person'},
+    order:'granted_at', desc:true, noEdit:true,
+    // 0072: the person is TYPED, not picked from everybody on the website,
+    // because staff are mostly not members. The database finds them by work or
+    // private email, or makes a record that waits for their first sign in.
+    addVia: async row => {
+      const { data, error } = await sb.rpc('grant_role_by_email',
+        { p_email: row.person_id || '', p_role: row.role_code || '', p_name: row.new_name || null });
+      if (error) return error.message;
+      return data && data.created
+        ? `${data.email} has been added and will hold the role from the first time they sign in with that address.`
+        : null;
+    },
+    fields:[
+      {c:'person_id', t:'person', ref:'people', refLabel:'email', w:300, req:true, label:'Email address'},
+      {c:'new_name', t:'newonly', w:200, label:'Name, if new', placeholder:'Optional'},
       {c:'role_code', t:'fk', ref:'app_roles', refLabel:'name', refKey:'code', w:190, req:true, label:'Role'},
-      {c:'granted_at', t:'ro', w:190, label:'Granted'},
+      {c:'granted_at', t:'ro', w:150, label:'Granted'},
     ]},
 
   { group:'System', key:'bootstrap_super_users', title:'The way back in',
@@ -1486,7 +1500,8 @@ async function open(s){
 
 async function loadLookups(s){
   for (const f of s.fields) {
-    if (f.t !== 'fk' || lookups[f.ref]) continue;
+    // A typed person (0072) is always read again: a grant may have just made one.
+    if (!(f.t === 'fk' || f.t === 'person') || (lookups[f.ref] && f.t !== 'person')) continue;
     const keyCol = f.refKey || 'id';
     const { data } = await sb.from(f.ref).select(`${keyCol}, ${f.refLabel}`).order(f.refLabel);
     lookups[f.ref] = data || [];
@@ -1495,7 +1510,8 @@ async function loadLookups(s){
 }
 
 async function load(){
-  const cols = screen.fields.map(f => f.c);
+  // A column only typed on a new row (0072's name) is not in the table.
+  const cols = screen.fields.filter(f => f.t !== 'newonly').map(f => f.c);
   const pk = screen.pk || 'id';
   if (!cols.includes(pk)) cols.unshift(pk);
   let q = sb.from(screen.key).select(cols.join(','));
@@ -5180,6 +5196,14 @@ function cell(f, v, idx, isnew){
     case 'money':return `<input type="number" step="0.01" min="0" ${d} value="${v!=null?(v/100).toFixed(2):''}" placeholder="£">`;
     case 'json': return `<input ${d} value="${esc(v==null?'':JSON.stringify(v))}" placeholder='"text" or 12 or true'>`;
     case 'enum': return `<select ${d}>${f.opts.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`;
+    // A person typed by email on a new row, shown as words on a saved one.
+    case 'person': {
+      if (isnew) return `<input type="email" ${d} value="${esc(v ?? '')}" placeholder="name@example.com" autocomplete="off">`;
+      const p = (lookups[f.ref] || []).find(o => String(o.id) === String(v));
+      return `<span class="cellText">${esc(p ? p[f.refLabel] : 'unknown')}</span>`;
+    }
+    case 'newonly':
+      return isnew ? `<input ${d} value="${esc(v ?? '')}" placeholder="${esc(f.placeholder || '')}">` : '';
     case 'fk': {
       const list = lookups[f.ref] || [], k = lookups[f.ref+':key'] || 'id';
       return `<select ${d}><option value="">—</option>` +
@@ -5207,7 +5231,7 @@ $('discard').onclick = () => { dirty.clear(); adds = []; load(); };
 
 $('save').onclick = async () => {
   const pk = screen.pk || 'id';
-  let okCount = 0, errs = [];
+  let okCount = 0, errs = [], notes = [];
 
   for (const [id, patch] of dirty) {
     const { error } = await sb.from(screen.key).update(coerce(patch)).eq(pk, id);
@@ -5218,15 +5242,24 @@ $('save').onclick = async () => {
     for (const f of screen.fields) if (f.req && (body[f.c] === undefined || body[f.c] === '' || body[f.c] === null))
       { errs.push(`${label(f.c)} is required.`); }
     if (errs.length) break;
+    if (screen.addVia) {
+      // The row goes through a database function rather than a plain insert.
+      // It answers with an error, or with a note worth showing, or nothing.
+      const said = await screen.addVia(row);
+      if (said && !/will hold the role/.test(said)) errs.push(said);
+      else { okCount++; if (said) notes.push(said); }
+      continue;
+    }
     const { error } = await sb.from(screen.key).insert(body);
     if (error) errs.push(error.message); else okCount++;
   }
 
   dirty.clear(); adds = [];
+  await loadLookups(screen);    // a typed person may be new (0072)
   await load();
   message(errs.length
     ? { k:'err', t: (okCount ? `${okCount} saved. ` : '') + errs.map(friendly).join(' ') }
-    : { k:'ok',  t: `${okCount} ${okCount === 1 ? 'change' : 'changes'} saved.` });
+    : { k:'ok',  t: `${okCount} ${okCount === 1 ? 'change' : 'changes'} saved.` + (notes.length ? ' ' + notes.join(' ') : '') });
 };
 
 async function del(id){

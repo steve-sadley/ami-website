@@ -64,6 +64,13 @@ Zoom advice given: record to the cloud with "Record active speaker with shared
 screen" (or shared screen only, with "Record thumbnails when sharing" off), set
 in both account and personal settings; stop recording before the closing photo.
 
+# NEW ON 2 DECEMBER: ROLES BY TYPED EMAIL (admin 54, database 0072)
+
+Who holds which role now takes a typed email address (and an optional name)
+instead of a drop down of the member list. A new address makes a person record
+that waits for their first sign in. `db/README-0072.md`. Applied on staging
+with approval, admin 54 deployed; test 19 expects v54. Database tests 1,076.
+
 # NEW ON 2 DECEMBER: MEMBER DIRECTORY (admin 53, database 0071)
 
 A Member directory screen in the admin app (Today): a table of every member
@@ -108,8 +115,8 @@ in site/, admin/ or db/ changed on 29 November.
 | Part | Version | State |
 | --- | --- | --- |
 | Site | **92** | deployed from GitHub 22 November, 21:22 |
-| Admin app | **53** | deployed from GitHub 2 December (Member directory) |
-| Database | 0001 to **0071** | all run on staging by Claude through the Supabase connection, with Steve's agreement, plus the old site content import (data, `db/seeds/old-site-import.sql`) |
+| Admin app | **54** | deployed from GitHub 2 December (roles by typed email) |
+| Database | 0001 to **0072** | all run on staging by Claude through the Supabase connection, with Steve's agreement, plus the old site content import (data, `db/seeds/old-site-import.sql`) |
 | GitHub | steve-sadley/ami-website | a push to main deploys site/, admin/, the dynamics-sync Worker and cpd-webinar/ |
 | Security check | **9** | 570 of 571 passed, 1 skipped (needs a members-only guidance document on staging). Covers 0064 to 0067 |
 
